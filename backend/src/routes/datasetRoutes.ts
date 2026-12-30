@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
-import { uploadsDir } from '../config/uploads';
+import { uploadsDir, maxBytes } from '../config/uploads';
 import {randomUUID} from 'node:crypto';
 import { combineDatasets, uploadDataset, listDatasets, getDatasetById, deleteDataset } from '../controllers/datasetController';
 
@@ -17,7 +17,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
+  limits: { fileSize: maxBytes, files:1 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     if (['.csv', '.xlsx', '.tsv', '.json', '.jsonl'].includes(ext)) {

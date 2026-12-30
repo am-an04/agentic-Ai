@@ -25,6 +25,7 @@ async function upload(cookie){
   form.append('file',new Blob(['hour,rate\n1,10\n2,20\n3,30\n']),'sample.csv');
   const {json}=await call('/datasets/upload','POST',form,cookie,201);
   assert.equal(json.dataset.filePath,undefined);
+  assert.equal(json.dataset.uploadBytes,undefined);
   return json.dataset._id;
 }
 await call('/datasets','GET',null,'',401);
@@ -52,6 +53,26 @@ if(process.env.TEST_MONGO_URI){
   await call('/analysis/sessions','DELETE',null,b);
   assert.equal((await call('/analysis/sessions','GET',null,a)).json.length,1);
   await call('/analysis/sessions','DELETE',null,a);
+}
+if (process.env.TEST_FREE_RESTORE === '1') {
+  const {unlink} = await import('node:fs/promises');
+  const {join,basename}=await import('node:path');
+  const removeCache=async id=>{
+    const {json}=await call('/datasets/'+id,'GET',null,a);
+    assert.equal(json.uploadBytes,undefined);
+    await unlink(join(process.env.UPLOAD_DIR,basename(json.filename)));
+  };
+  const three = await upload(a);
+  await removeCache(one);
+  await removeCache(three);
+  const {json:{dataset:stack}}=await call('/datasets/combine','POST',{ids:[one,three],mode:'stack'},a,201);
+  assert.equal(stack.rowCount,6);
+  await removeCache(stack._id);
+  const {json:result}=await call('/analysis/start','POST',{datasetId:stack._id,userQuestion:'Distribution of rate',enableMl:false},a);
+  assert.equal(result.status,'completed');
+  await call('/datasets/'+stack._id,'DELETE',null,a);
+  await call('/datasets/'+three,'DELETE',null,a);
+  console.log('Restored two original uploads and combined table after removing the cached files.');
 }
 await call('/datasets/'+one,'DELETE',null,a);
 await call('/datasets/'+two,'DELETE',null,b);

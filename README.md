@@ -4,7 +4,7 @@ Upload a table, define unfamiliar fields and ask a question. DataPilot retrieves
 
 ## Hosted demo
 
-See [Deploy on Render](DEPLOY.md) for invitation-based accounts, isolated workspaces, MongoDB Atlas, persistent uploads and Gemini configuration. Hosting uses paid resources.
+See [Deploy on Render](DEPLOY.md) for invitation-based accounts, isolated workspaces, MongoDB Atlas, persistent uploads and Gemini configuration. The demo uses Render Free and a manually configured Atlas Free database.
 
 ## Windows quick start with Gemini
 

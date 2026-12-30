@@ -1,3 +1,4 @@
+import { localPath } from '../restore';
 import { scope } from '../auth';
 import { Request, Response } from 'express';
 import axios from 'axios';
@@ -30,7 +31,7 @@ export const startAnalysis = async (req: Request, res: Response) => {
     // Call Python AI microservice
     try {
       const aiResponse = await axios.post(`${AI_SERVICE_URL}/api/analyze`, {
-        dataset_path: dataset.filePath,
+        dataset_path: await localPath(dataset),
         user_question: userQuestion,
         notes,
         session_id: session._id.toString(),
@@ -95,7 +96,7 @@ export const approveAction = async (req: Request, res: Response) => {
     // Only the server can supply the saved plan and file path.
     const {data} = await axios.post(`${AI_SERVICE_URL}/api/approve`, {
       session_id: sessionId, approved,
-      saved: {dataset_path: dataset.filePath, user_question: session.userQuestion,
+      saved: {dataset_path: await localPath(dataset), user_question: session.userQuestion,
               plan: session.plan, observations: session.observations, charts: session.charts,
               trace_logs: session.traceLogs, sources: session.sources || []}
     });
@@ -180,7 +181,7 @@ export const compareModels = async (req: Request, res: Response) => {
     const dataset = await Dataset.findOne({...scope(res), _id: datasetId});
     if (!dataset) return res.status(404).json({ error: 'Dataset not found.' });
     const response = await axios.post(`${AI_SERVICE_URL}/api/benchmark`, {
-      dataset_path: dataset.filePath, target, task, exclude
+      dataset_path: await localPath(dataset), target, task, exclude
     }, { timeout: 120000 });
     return res.json(response.data);
   } catch (err: any) {

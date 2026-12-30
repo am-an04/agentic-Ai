@@ -17,6 +17,19 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Free instances share memory across the gateway and the analyst.
+if os.getenv("DATAPILOT_FREE") == "1":
+    from asyncio import Semaphore
+    slots = Semaphore(1)
+
+    @app.middleware("http")
+    async def limit_demo_work(request, call_next):
+        if request.method == "POST":
+            async with slots:
+                return await call_next(request)
+        return await call_next(request)
+
+
 import math
 import numpy as np
 

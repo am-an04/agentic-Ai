@@ -9,6 +9,12 @@ def load_dataset(file_path: str) -> pd.DataFrame:
         raise FileNotFoundError(f"Dataset file not found at: {file_path}")
     
     ext = os.path.splitext(file_path)[1].lower()
+    demo = os.environ.get('DATAPILOT_FREE') == '1'
+    if demo and ext == '.xlsx':
+        from zipfile import ZipFile
+        with ZipFile(file_path) as archive:
+            if sum(e.file_size for e in archive.infolist()) > 8 * 1024**2:
+                raise ValueError('Workbook too large for the demo.')
     if ext == '.csv':
         df = pd.read_csv(file_path)
     elif ext == ".tsv":
@@ -26,6 +32,8 @@ def load_dataset(file_path: str) -> pd.DataFrame:
     else:
         raise ValueError(f"Unsupported file format '{ext}'.")
     
+    if demo and df.size > 100_000:
+        raise ValueError("Demo tables may contain at most 100,000 cells.")
     if df.empty or df.shape[1] > 250 or df.size > 5_000_000:
         raise ValueError("Expected nonempty data with at most 250 columns and 5 million cells.")
     df.columns = [str(c).strip() for c in df.columns]

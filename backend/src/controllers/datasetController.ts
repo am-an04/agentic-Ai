@@ -1,4 +1,6 @@
-import { uploadsDir } from '../config/uploads';
+import { localPath } from '../restore';
+import { readFile } from 'node:fs/promises';
+import { uploadsDir, freeDemo, maxBytes } from '../config/uploads';
 import { scope } from '../auth';
 import { randomUUID } from "node:crypto";
 import { rm, writeFile } from 'node:fs/promises';
@@ -36,7 +38,7 @@ async function saveTable(file: TableFile, res: Response, matches: number[] = [])
     } catch (aiErr: any) {
       await rm(filePath, { force: true });
       if (aiErr.response?.status === 422) {
-        return res.status(422).json({ error: 'Cannot read file. Check format, headers and row count.' });
+        return res.status(422).json({ error: 'Cannot read file. Check format, headers and table size.' });
       }
       return res.status(503).json({ error: 'Profiling service unavailable. Retry the upload.' });
     }
@@ -59,6 +61,7 @@ async function saveTable(file: TableFile, res: Response, matches: number[] = [])
     });
 
     try {
+      if (freeDemo) dataset.uploadBytes = await readFile(filePath);
       await dataset.save();
     } catch (error) {
       await rm(filePath, { force: true });
@@ -124,8 +127,8 @@ export const combineDatasets = async (req: Request, res: Response) => {
     const tables = await Promise.all(ids.map(id => Dataset.findOne({...scope(res), _id: id}).orFail()));
     const names = tables.map(t => t.originalName);
     const { data, headers } = await axios.post(AI_SERVICE_URL + '/api/combine', {
-      paths: tables.map(t => t.filePath), names, mode, key: mode === 'join' ? key : null
-    }, { responseType: 'arraybuffer', maxContentLength: 50 * 1024 ** 2, timeout: 120000 });
+      paths: await Promise.all(tables.map(localPath)), names, mode, key: mode === 'join' ? key : null
+    }, { responseType: 'arraybuffer', maxContentLength: maxBytes, timeout: 120000 });
     const matches = headers['x-matches'] ? String(headers['x-matches']).split(',').map(Number) : [];
     const filename = randomUUID() + '.csv';
     const target = path.resolve(uploadsDir, filename);

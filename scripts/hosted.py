@@ -11,10 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def run():
-    required = ('JWT_SECRET', 'MONGODB_URI', 'GEMINI_API_KEY', 'LLM_MODEL', 'UPLOAD_DIR', 'SIGNUP_CODE')
+    required = ('JWT_SECRET', 'MONGODB_URI', 'UPLOAD_DIR', 'SIGNUP_CODE')
     missing = [k for k in required if not os.getenv(k, '').strip()]
     if missing:
         raise SystemExit('Missing environment variables: ' + ', '.join(missing))
+    if os.getenv('GEMINI_API_KEY') and not os.getenv('LLM_MODEL'):
+        raise SystemExit('Choose an LLM_MODEL when enabling Gemini')
     uploads = Path(os.environ['UPLOAD_DIR']).resolve()
     uploads.mkdir(parents=True, exist_ok=True)
     base = dict(os.environ, UPLOAD_DIR=str(uploads), DATAPILOT_HOSTED='1')

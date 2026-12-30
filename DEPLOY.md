@@ -1,34 +1,27 @@
-# Deploy a private DataPilot demo
+# DataPilot on Render Free
 
-The supplied Render Blueprint uses one paid Standard service and a 5 GB persistent disk. Check pricing in the dashboard before confirming. No Docker, Ollama, Vercel or local Windows environment variables are required. The frontend and API share one HTTPS origin. Node serves the compiled React application and forwards analysis to FastAPI on loopback. Both processes read the same upload directory.
+One free Python web service hosts the frontend, Node gateway and private FastAPI process. No paid disk, Docker or external AI subscription is required. Render can spin the service down after 15 minutes of inactivity. The next visit may take about a minute to start. Keep usage within the free allowances. If asked to upgrade or pay, stop.
 
-## Setup
+## Set up Atlas manually
 
-1. Create a dedicated MongoDB Atlas database user with read and write access only to a fresh database named datapilot. Copy its application connection string and specify /datapilot before the query string. URL-encode any special characters in the password. Keep the URI private.
-2. In [Render](https://dashboard.render.com/) start a new Blueprint from the GitHub repository. Select the branch containing this file and the root render.yaml. Review the service, region and disk. If deploying from main, merge the deployment branch first.
-3. Enter the four values below in Render. Keep secrets out of Git, logs and frontend variables. The Blueprint generates JWT_SECRET automatically.
-4. After reviewing the paid resources, apply the Blueprint. When the service appears, open Connect → Outbound. Add the displayed outbound ranges to the Atlas project IP access list. If the first connection timed out, redeploy after the network rule takes effect.
-5. Open the resulting HTTPS URL. Select Create an account and use your invitation code. Do not share the database password, signing secret or Gemini key with demo users.
-6. Upload datasets/multi/orders.csv and datasets/multi/rates.csv together. Join on hour with orders first. Verify four matches. Ask for the sum of rider_cost_per_order by city. Expect Pune 100 and Delhi 92. Check that the plan and report indicate model use. A successful /health response alone does not verify your Gemini credentials.
-7. Sign out, create a second test account, and verify its dashboard starts empty. After a restart, sign back in to the first account and confirm that its upload still opens.
+1. In [MongoDB Atlas](https://cloud.mongodb.com/) select a project and create a **Free (M0)** cluster or use a suitable existing free cluster. Avoid Flex and Dedicated. No AI client access is needed.
+2. Under Database Access, add a password user named datapilot_app. Assign the built-in readWrite role for the datapilot database only. Save the generated password in a password manager.
+3. Choose Connect → Drivers → Node.js. Copy the connection string. Replace the password placeholder with the URL-encoded password and put datapilot between the hostname slash and the question mark. Keep the supplied query options. Do not paste this URI into chat or GitHub.
+4. In Render open the pending DataPilot Blueprint from main, or start a Blueprint from render.yaml if one does not exist. Verify one Free service, no disk and no paid resources. In the secure environment form enter MONGODB_URI and a long random SIGNUP_CODE. JWT_SECRET is generated automatically. Use a new signup code unrelated to the database password.
+5. Once the service exists, open Connect → Outbound on Render. Add the listed IP ranges to the Atlas project IP access list. Do not allow all IPs. If the first deployment timed out, redeploy after the network rule takes effect. Never enable paid overages.
+6. Open the HTTPS URL and create an account with the invitation code. Upload datasets/multi/orders.csv and rates.csv, select orders first and join on hour. Check for four matches. Open Workspace and ask for the distribution of rider_cost_per_order. The mean should be 48. Sign out and verify a different user has an empty dashboard.
 
-| Setting | Value to supply |
-|---|---|
-| MONGODB_URI | Dedicated Atlas connection string |
-| GEMINI_API_KEY | Server key from [Google AI Studio](https://aistudio.google.com/apikey) |
-| LLM_MODEL | A text model available to your key that supports structured output |
-| SIGNUP_CODE | A long random invitation code shared only with trusted testers |
+## Optional Gemini
 
-## Operation and limits
+The default uses offline planning, TF-IDF retrieval and template reports. Some complex questions require a model. To enable Gemini only if you have a free, unbilled project, set GEMINI_API_KEY and LLM_MODEL together in the private Render environment. Use a model available on that project's free tier. Confirm the execution log shows a model plan. Questions, dataset metadata, results and source filenames may be sent to the provider. Use synthetic data for demonstrations.
 
-- Keep one instance and one Python worker. Uploads are stored under /var/data/uploads. Account, dataset and report records live in Atlas. Back up both together. Replacing the disk or changing the mount path can disconnect files from saved records.
-- Sessions use an eight-hour HTTP-only secure cookie. Signing out invalidates all sessions for that account. Changing the invitation code limits future registrations. There is no email verification, self-service password reset or per-user disk quota. Keep registration private and monitor disk space.
-- Limits are 15 account attempts per IP per 15 minutes, 150 API requests per IP per minute, and 40 combined uploads, merges, analysis starts, approvals and benchmarks per user per hour. In-memory counters reset on restart. One analysis can call Gemini several times. Configure provider quotas and monitor usage.
-- Use public or synthetic data. Analysis can send questions, schema, statistics and findings to Gemini. Do not expose port 8000 or point a public deployment at the local unauthenticated gateway.
-- Automatic deployments are off. Deploy reviewed updates manually. Review logs for MongoDB connection failures, missing settings or application errors. Never paste secrets in support requests.
+## Limits and operations
 
-## Local use and testing
+- Originals and combined CSVs are saved as private binary fields in MongoDB. The local upload directory is a temporary cache. Uploaded tables and combined results are limited to 2 MB and 100,000 cells each. A combination accepts at most eight files and 200,000 total input cells. XLSX archives have an 8 MB expanded size limit. Remove unused datasets and reports to conserve Atlas space.
+- One Python worker processes one analysis at a time. Large models and charts may still exceed free memory. Automatic deployments are off. Manually redeploy reviewed updates.
+- Invitation-only signup. Eight-hour secure HTTP-only cookies. Signing out invalidates all sessions on that account. The app does not verify email or provide password resets. Rate limits reset on restart. Do not expose FastAPI directly.
+- The Windows launcher retains local single-user operation and the 50 MB limit. Run npm ci in backend when upgrading manually. The hosted settings do not automatically transfer your local files.
 
-The Windows launcher retains the original single-user workflow. Existing local records are never assigned to a new hosted account. For a local login test use a fresh database, set DATAPILOT_AUTH=1, JWT_SECRET (at least 32 random bytes) and SIGNUP_CODE in the gateway environment and restart. Run npm ci in backend when upgrading an existing installation manually.
+## Integration checks
 
-For integration checks run node backend/tests/accounts.mjs against a disposable local instance with authentication enabled. Supply the same PORT and SIGNUP_CODE. Set TEST_MONGO_URI to that disposable database to include session isolation checks. The test creates temporary accounts and does not use Gemini.
+Use a disposable MongoDB database with the hosted launcher. Set TEST_MONGO_URI to that database, DATAPILOT_FREE=1 and TEST_FREE_RESTORE=1. Run node backend/tests/accounts.mjs with the same PORT, UPLOAD_DIR and SIGNUP_CODE. This creates test accounts and removes temporary copies of test files to check restoration. Leave Gemini unset for offline tests.

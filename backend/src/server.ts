@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { maxFileMB } from './config/uploads';
 import express from 'express';
 import cors from 'cors';
 import {rateLimit} from 'express-rate-limit';
@@ -45,7 +46,7 @@ app.use('/api/analysis',analysisRoutes);
 app.use('/api',(_req,res)=>res.sendStatus(404));
 if (hosted) app.use(express.static(path.resolve(__dirname,'../../frontend/dist')));
 app.use(((err, _req, res, _next) => {
-  res.status(400).json({error:err.code === 'LIMIT_FILE_SIZE' ? 'Maximum file size is 50 MB.' : 'Invalid request. Check input and file format.'});
+  res.status(400).json({error:err.code === 'LIMIT_FILE_SIZE' ? `Maximum file size is ${maxFileMB} MB.` : 'Invalid request. Check input and file format.'});
 }) as express.ErrorRequestHandler);
 
 if (require.main === module) {

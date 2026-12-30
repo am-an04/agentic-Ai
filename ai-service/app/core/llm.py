@@ -81,6 +81,8 @@ def _clean_json_markdown(text: str) -> str:
 def _estimate_tokens(text: str, model_name: str = "gpt-4o") -> int:
     """Estimates token count using tiktoken with fallback to word count."""
     try:
+        if os.getenv("DATAPILOT_FREE") == "1":
+            return max(1, len(text.split()) * 4 // 3)
         encoding = tiktoken.get_encoding("cl100k_base")
         return len(encoding.encode(text))
     except Exception:

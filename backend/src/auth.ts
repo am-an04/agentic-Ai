@@ -1,4 +1,5 @@
 import { Router, RequestHandler, Response } from 'express';
+import { maxFileMB } from './config/uploads';
 import { parse } from 'cookie';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -44,7 +45,7 @@ export const requireAccount: RequestHandler = (_req,res,next) => {
 };
 
 export const auth = Router();
-auth.get('/me', (_req,res) => res.json({enabled:protectedMode, email:res.locals.user?.email,
+auth.get('/me', (_req,res) => res.json({enabled:protectedMode, maxFileMB, email:res.locals.user?.email,
   inviteRequired:Boolean(process.env.SIGNUP_CODE)}));
 auth.post('/logout', async (_req,res) => {
   try {

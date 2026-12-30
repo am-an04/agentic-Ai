@@ -1,3 +1,4 @@
+import {FileLimit} from '../components/AccountGate';
 import React, { useState } from 'react';
 import { UploadCloud, FileSpreadsheet, ArrowRight, AlertTriangle } from 'lucide-react';
 import { Dataset } from '../types';
@@ -13,6 +14,7 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
   datasets, onDatasetUploaded,
   onProceedToWorkspace
 }) => {
+  const maxMB = React.useContext(FileLimit);
   const [isDragging, setIsDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [selectedDataset, setSelectedDataset] = useState<Dataset | null>(null);
@@ -36,8 +38,8 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
   const upload = async (list: FileList) => {
     const files = Array.from(list);
     if (uploading || !files.length) return;
-    if (files.length > 8 || files.some(f => !/\.(csv|xlsx|tsv|json|jsonl)$/i.test(f.name) || f.size > 50*1024**2)) {
-      setError('Choose up to 8 supported files, each no larger than 50 MB.');
+    if (files.length > 8 || files.some(f => !/\.(csv|xlsx|tsv|json|jsonl)$/i.test(f.name) || f.size > maxMB*1024**2)) {
+      setError('Choose up to 8 supported files, each no larger than ' + maxMB + ' MB.');
       return;
     }
     resetResult();
@@ -121,7 +123,7 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
           {uploading ? busy : "Drop one or more datasets here"}
         </h3>
         <p className="text-xs text-neutral-400 max-w-sm mx-auto mb-6">
-          CSV, TSV, XLSX, JSON or JSONL · Up to 8 files · 50 MB each · One flat table per file
+          CSV, TSV, XLSX, JSON or JSONL · Up to 8 files · {maxMB} MB each · One flat table per file {maxMB === 2 && '· 100,000 cells per table'}
         </p>
 
         <label className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-lg bg-white text-black font-bold text-sm cursor-pointer hover:bg-neutral-200 transition-colors">

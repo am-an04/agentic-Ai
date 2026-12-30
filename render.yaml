@@ -2,7 +2,7 @@ services:
   - type: web
     name: datapilot
     runtime: python
-    plan: standard
+    plan: free
     numInstances: 1
     autoDeployTrigger: "off"
     healthCheckPath: /health
@@ -13,10 +13,6 @@ services:
       npm --prefix frontend ci --include=dev &&
       npm --prefix frontend run build
     startCommand: python scripts/hosted.py
-    disk:
-      name: uploads
-      mountPath: /var/data
-      sizeGB: 5
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.11"
@@ -25,14 +21,12 @@ services:
       - key: NODE_ENV
         value: production
       - key: UPLOAD_DIR
-        value: /var/data/uploads
+        value: /tmp/datapilot-uploads
+      - key: DATAPILOT_FREE
+        value: "1"
       - key: JWT_SECRET
         generateValue: true
       - key: SIGNUP_CODE
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: LLM_MODEL
         sync: false
       - key: MONGODB_URI
         sync: false
