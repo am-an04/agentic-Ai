@@ -72,6 +72,7 @@ export interface VisualInsight {
 }
 
 export interface AnalysisReport {
+  generation?: string;
   title: string;
   executive_summary: string;
   dataset_overview: {

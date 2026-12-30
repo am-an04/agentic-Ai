@@ -76,8 +76,9 @@ class AnalyzeRequest(BaseModel):
     user_question: str
     session_id: Optional[str] = None
     enable_ml: bool = True
+    notes: str = Field(default="", max_length=6000)
 
 class ApprovalRequest(BaseModel):
     session_id: str
-    action_id: str
+    action_id: Optional[str] = None
     approved: bool

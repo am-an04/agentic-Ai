@@ -46,7 +46,8 @@ def create_line_chart(file_path: str, x_col: str, y_col: str, color_col: Optiona
     if x_col not in df.columns or y_col not in df.columns:
         return {"error": f"Columns '{x_col}' or '{y_col}' not found."}
         
-    df[x_col] = pd.to_datetime(df[x_col], errors="coerce")
+    if not pd.api.types.is_numeric_dtype(df[x_col]):
+        df[x_col] = pd.to_datetime(df[x_col], errors="coerce")
     valid_df = df.dropna(subset=[x_col]).sort_values(by=x_col)
     
     if color_col and color_col in valid_df.columns:

@@ -35,7 +35,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onNavigateToUpload
 }) => {
   const completedSessions = sessions.filter(s => s.status === 'completed');
-  const validSessions = completedSessions.filter(s => s.validationResult?.overall_valid !== false);
+  const validSessions = completedSessions.filter(s => s.validationResult?.overall_valid === true);
   const validationRateText = completedSessions.length > 0 
     ? `${Math.round((validSessions.length / completedSessions.length) * 100)}%` 
     : '—';
@@ -46,36 +46,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="space-y-8 animate-fadeIn">
-      {/* Hero Banner - Monochrome */}
-      <div className="relative overflow-hidden rounded-2xl p-8 sm:p-10 border border-neutral-800 bg-neutral-900/60">
-        <div className="relative z-10 max-w-3xl">
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded bg-neutral-800 border border-neutral-700 text-neutral-300 text-xs font-mono mb-4">
-            <Activity className="w-3.5 h-3.5 text-white" />
-            <span>Data Analysis & Intelligence Engine</span>
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight mb-4">
-            Transform Datasets into <span className="text-neutral-400">Validated Insights</span>.
-          </h1>
-          <p className="text-neutral-300 text-base sm:text-lg leading-relaxed mb-6">
-            Execute the complete analytical lifecycle: data profiling, hypothesis planning, execution, empirical observation, and executive reporting.
-          </p>
-
-          <div className="flex flex-wrap gap-4 text-xs font-mono text-neutral-400">
-            <span className="flex items-center space-x-1.5 bg-black px-3 py-1.5 rounded border border-neutral-800">
-              <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-              <span>Structured Pipeline</span>
-            </span>
-            <span className="flex items-center space-x-1.5 bg-black px-3 py-1.5 rounded border border-neutral-800">
-              <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-              <span>Statistical & ML Models</span>
-            </span>
-            <span className="flex items-center space-x-1.5 bg-black px-3 py-1.5 rounded border border-neutral-800">
-              <CheckCircle2 className="w-3.5 h-3.5 text-white" />
-              <span>Cross-Validation Verification</span>
-            </span>
-          </div>
-        </div>
-      </div>
+      <section className="relative overflow-hidden rounded-2xl border border-teal-900 bg-gradient-to-r from-neutral-950 to-teal-950 p-7 sm:p-10">
+        <svg aria-hidden="true" className="hidden lg:block absolute right-6 top-8 w-1/3" viewBox="0 0 400 230">
+          {Array.from({length:24},(_,i)=><rect key={i} x={i*16} y={190-i*5-30*Math.sin(i*.65)} width="9" height={30+i*5+30*Math.sin(i*.65)} rx="3" fill="#5eead4" opacity=".18"/>)}
+          <path d="M0 163 Q48 96 93 132 T190 96 T280 79 T368 22" fill="none" stroke="#5eead4" strokeWidth="3"/>
+          <circle cx="368" cy="22" r="7" fill="#99f6e4"/>
+        </svg>
+        <p className="font-mono text-xs tracking-widest text-teal-300 uppercase mb-4">DataPilot / Overview</p>
+        <h1 className="text-3xl sm:text-5xl tracking-tight font-bold">Explore your data</h1>
+        <p className="max-w-lg text-neutral-300 mt-4 mb-6">Upload a spreadsheet, ask a question and inspect the evidence behind each finding. Compare predictions in Model lab.</p>
+        <button onClick={onNavigateToUpload} className="inline-flex items-center gap-3 rounded-lg bg-teal-300 hover:bg-teal-200 text-black font-semibold px-5 py-3">Upload dataset <ArrowRight size={16}/></button>
+      </section>
 
       {/* KPI Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -93,7 +74,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <span className="text-xs uppercase font-semibold tracking-wider">Analyses Executed</span>
             <Layers className="w-4 h-4 text-white" />
           </div>
-          <div className="text-2xl sm:text-3xl font-extrabold text-white">{sessions.length}</div>
+          <div className="text-2xl sm:text-3xl font-extrabold text-white">{completedSessions.length}</div>
           <p className="text-xs text-neutral-500 mt-1">Completed runs</p>
         </div>
 

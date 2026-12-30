@@ -194,8 +194,9 @@ class ValidationAgent:
         ungrounded_claims = []
         for claim in claims:
             claim_text = str(claim)
-            # Check for observation citation tag e.g. [obs-1] or tool name
-            has_ref = bool(re.search(r'\[obs-\d+', claim_text)) or any(obs.get("tool_name", "") in claim_text for obs in observations)
+            refs = [int(i) for i in re.findall(r'\[obs-(\d+)(?:\]|:)', claim_text)]
+            cited = [observations[i-1] for i in refs if 1 <= i <= len(observations)]
+            has_ref = bool(refs) and len(cited) == len(refs) and all(o.get("success") for o in cited)
 
             if not has_ref:
                 ungrounded_claims.append(claim_text)
@@ -208,7 +209,7 @@ class ValidationAgent:
                 })
                 continue
 
-            # Check numbers in claim against all observations
+            # Check numbers in claim against cited observations
             nums_in_claim = extract_numbers_from_text(claim_text)
             unmatched_nums = []
             for val, is_pct in nums_in_claim:
@@ -219,7 +220,7 @@ class ValidationAgent:
                         find_number_in_payload(val / 100.0, obs.get("output_data"))
                         or find_number_in_payload(val / 100.0, obs.get("summary", ""))
                     ))
-                    for obs in observations
+                    for obs in cited
                 )
                 if not matched:
                     unmatched_nums.append(val)
@@ -235,7 +236,9 @@ class ValidationAgent:
                 })
                 continue
 
-            # Layer 1 passed!
+            validations.append({"claim": claim_text, "is_supported": True,
+                                "evidence": "Observation references and numeric checks passed.",
+                                "confidence_score": 1.0, "caveats": []})
             validated_findings.append(claim_text)
 
         # Layer 2: LLM Verifier Call
@@ -270,9 +273,9 @@ class ValidationAgent:
             final_approved_findings = validated_findings
 
         # Update the report's key findings to contain only verified findings
-        report["key_findings"] = final_approved_findings if final_approved_findings else validated_findings
+        report["key_findings"] = final_approved_findings 
 
-        overall_valid = all(v["is_supported"] for v in validations) if validations else True
+        overall_valid = all(v["is_supported"] for v in validations) if validations else False
 
         final_validation_result = {
             "overall_valid": overall_valid,
@@ -281,7 +284,7 @@ class ValidationAgent:
             "sample_size_warnings": base_val.get("sample_size_warnings", []),
             "metric_warnings": base_val.get("metric_warnings", []),
             "summary": (
-                f"Two-layer audit verified {len(validations)} claims. "
+                f"Audit checked {len(validations)} claims. "
                 f"Approved {len(final_approved_findings)} grounded findings. "
                 f"Issued {len(corr_warnings)} correlation caveats."
             )

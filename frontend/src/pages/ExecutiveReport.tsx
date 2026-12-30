@@ -54,18 +54,21 @@ export const ExecutiveReport: React.FC<ExecutiveReportProps> = ({ session, onBac
   };
 
   const renderFindingWithCitations = (text: string) => {
-    const parts = text.split(/(\[obs-\d+\])/g);
+    const parts = text.split(/(\[obs-\d+(?::[^\]]*)?\])/g);
     return parts.map((part, i) => {
-      const match = part.match(/\[obs-(\d+)\]/);
+      const match = part.match(/\[obs-(\d+)(?::[^\]]*)?\]/);
       if (match) {
         return (
-          <span
+          <button onClick={() => {
+              setShowObservations(true);
+              requestAnimationFrame(() => document.getElementById('evidence-' + match[1])?.focus());
+            }}
             key={i}
             className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-neutral-800 text-neutral-200 border border-neutral-700 mx-1 align-baseline hover:bg-neutral-700 transition-colors cursor-pointer"
             title={`Direct evidence citation: Observation ${match[1]}`}
           >
             obs-{match[1]}
-          </span>
+          </button>
         );
       }
       return <span key={i}>{part}</span>;
@@ -110,7 +113,7 @@ export const ExecutiveReport: React.FC<ExecutiveReportProps> = ({ session, onBac
           </button>
           <div className="px-3 py-1.5 rounded-lg bg-neutral-900 border border-neutral-700 text-white text-xs font-bold flex items-center space-x-1.5 font-mono">
             <ShieldCheck className="w-4 h-4 text-white" />
-            <span>Verified Report</span>
+            <span>{session.validationResult?.overall_valid ? "Checks passed" : "Review needed"}</span>
           </div>
         </div>
       </div>
@@ -158,10 +161,10 @@ export const ExecutiveReport: React.FC<ExecutiveReportProps> = ({ session, onBac
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2 text-white font-bold text-base">
             <ShieldCheck className="w-5 h-5 text-white" />
-            <span>Validated Findings & Empirical Evidence</span>
+            <span>Findings & evidence</span>
           </div>
           <span className="text-xs font-mono text-neutral-300 bg-neutral-900 px-2.5 py-1 rounded border border-neutral-700">
-            Observation Grounded
+            {session.validationResult?.overall_valid ? "Checks passed" : "Review needed"}
           </span>
         </div>
 
@@ -185,14 +188,14 @@ export const ExecutiveReport: React.FC<ExecutiveReportProps> = ({ session, onBac
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2 text-white font-bold text-base">
               <BookOpen className="w-5 h-5 text-white" />
-              <span>Retrieved Domain Guidelines & Knowledge Sources (RAG)</span>
+              <span>Retrieved context</span>
             </div>
             <span className="text-xs font-mono text-neutral-400 bg-neutral-900 px-2.5 py-1 rounded border border-neutral-800">
-              Vector Grounded
+              Reference material
             </span>
           </div>
           <p className="text-xs text-neutral-400">
-            The multi-agent system retrieved and adhered to the following specialized analytical guidance rulebooks:
+            Columns, notes and methodology references selected for this question.
           </p>
           <div className="flex flex-wrap gap-2 pt-1">
             {allSources.map((src, idx) => (
@@ -259,11 +262,11 @@ export const ExecutiveReport: React.FC<ExecutiveReportProps> = ({ session, onBac
                 ))}
               </div>
             )}
-            {report.ml_results.feature_importance && (
+            {report.ml_results.top_feature_importances && (
               <div className="pt-2">
                 <div className="text-neutral-400 text-xs mb-1">Top Predictive Features:</div>
                 <div className="flex flex-wrap gap-2">
-                  {Object.entries(report.ml_results.feature_importance)
+                  {Object.entries(report.ml_results.top_feature_importances)
                     .sort((a: any, b: any) => b[1] - a[1])
                     .slice(0, 5)
                     .map(([feat, score]: [string, any]) => (
@@ -298,7 +301,7 @@ export const ExecutiveReport: React.FC<ExecutiveReportProps> = ({ session, onBac
           {showObservations && (
             <div className="space-y-3 pt-2">
               {session.observations.map((obs: any, idx: number) => (
-                <div key={idx} className="p-4 rounded-lg bg-black border border-neutral-800 space-y-2">
+                <div tabIndex={-1} id={'evidence-' + (idx+1)} key={idx} className="scroll-mt-24 focus:outline-teal-300 p-4 rounded-lg bg-black border border-neutral-800 space-y-2">
                   <div className="flex items-center justify-between text-xs">
                     <div className="flex items-center space-x-2">
                       <span className="px-2 py-0.5 rounded bg-neutral-800 text-white font-mono font-bold text-[10px] border border-neutral-700">

@@ -1,0 +1,49 @@
+services:
+  db:
+    image: mongo:7
+    volumes:
+      - database:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  analyst:
+    build: ./ai-service
+    environment:
+      UPLOAD_DIR: /app/uploads
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - type: volume
+        source: uploads
+        target: /app/uploads
+        read_only: true
+        volume:
+          nocopy: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+  gateway:
+    build: ./backend
+    environment:
+      HOST: 0.0.0.0
+      MONGODB_URI: mongodb://db:27017/datapilot
+      AI_SERVICE_URL: http://analyst:8000
+    volumes:
+      - uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      analyst:
+        condition: service_healthy
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      - gateway
+volumes:
+  database:
+  uploads:

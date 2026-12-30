@@ -113,6 +113,8 @@ class KnowledgeStore:
 
     def _init_chroma(self):
         try:
+            if os.getenv("USE_CHROMA") != "1":
+                raise ImportError("Local keyword retrieval selected")
             import chromadb
             from chromadb.config import Settings
             self.chroma_client = chromadb.PersistentClient(path=self.persist_dir)

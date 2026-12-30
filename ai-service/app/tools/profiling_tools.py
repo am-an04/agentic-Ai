@@ -4,18 +4,33 @@ import numpy as np
 from typing import Dict, Any, List
 
 def load_dataset(file_path: str) -> pd.DataFrame:
-    """Loads a CSV or Excel dataset safely into a Pandas DataFrame."""
+    """Loads a flat table into a Pandas DataFrame."""
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"Dataset file not found at: {file_path}")
     
     ext = os.path.splitext(file_path)[1].lower()
     if ext == '.csv':
         df = pd.read_csv(file_path)
-    elif ext in ['.xlsx', '.xls']:
+    elif ext == ".tsv":
+        df = pd.read_csv(file_path, sep="\t")
+    elif ext in {".json", ".jsonl"}:
+        import json
+        with open(file_path, encoding="utf-8-sig") as source:
+            rows = json.load(source) if ext == ".json" else [json.loads(line) for line in source if line.strip()]
+        if not isinstance(rows, list) or any(not isinstance(row, dict) or
+                any(isinstance(v, (dict,list)) for v in row.values()) for row in rows):
+            raise ValueError("Expected flat records.")
+        df = pd.DataFrame.from_records(rows)
+    elif ext == ".xlsx":
         df = pd.read_excel(file_path)
     else:
-        raise ValueError(f"Unsupported file format '{ext}'. Supported formats are CSV and XLSX.")
+        raise ValueError(f"Unsupported file format '{ext}'.")
     
+    if df.empty or df.shape[1] > 250 or df.size > 5_000_000:
+        raise ValueError("Expected nonempty data with at most 250 columns and 5 million cells.")
+    df.columns = [str(c).strip() for c in df.columns]
+    if not df.columns.is_unique or not all(df.columns):
+        raise ValueError("Column names must be unique and nonempty.")
     return df
 
 def profile_dataset(file_path: str) -> Dict[str, Any]:
@@ -51,7 +66,7 @@ def profile_dataset(file_path: str) -> Dict[str, Any]:
 
     # Detect potential targets
     potential_targets = []
-    target_keywords = ['target', 'label', 'churn', 'sales', 'revenue', 'price', 'outcome', 'status', 'is_']
+    target_keywords = ['target', 'label', 'outcome', 'status', 'is_']
     for col in df.columns:
         if any(kw in col.lower() for kw in target_keywords):
             potential_targets.append(col)
@@ -110,6 +125,7 @@ def profile_dataset(file_path: str) -> Dict[str, Any]:
         "row_count": row_count,
         "col_count": col_count,
         "columns": list(df.columns),
+        "distinct_counts": df.nunique().to_dict(),
         "dtypes": dtypes,
         "missing_counts": missing_counts,
         "missing_percentages": missing_percentages,

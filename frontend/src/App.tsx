@@ -1,3 +1,4 @@
+import { ModelLab } from './pages/ModelLab';
 import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './pages/Dashboard';
@@ -23,8 +24,8 @@ export const App: React.FC = () => {
       setLoading(true);
       setBackendError(null);
       const [fetchedDatasets, fetchedSessions] = await Promise.all([
-        api.listDatasets().catch(() => []),
-        api.listSessions().catch(() => [])
+        api.listDatasets(),
+        api.listSessions()
       ]);
       setDatasets(fetchedDatasets);
       setSessions(fetchedSessions);
@@ -46,12 +47,18 @@ export const App: React.FC = () => {
 
   const handleAskQuestion = (dataset: Dataset, question: string) => {
     setActiveDataset(dataset);
-    setInitialQuestion('');
+    setInitialQuestion(question);
     setCurrentTab('workspace');
   };
 
   const handleViewReport = (session: AnalysisSession) => {
     setActiveSession(session);
+    if (session.status === 'approval_required') {
+      const id = typeof session.datasetId === 'string' ? session.datasetId : session.datasetId._id;
+      setActiveDataset(datasets.find(d => d._id === id) || null);
+      setCurrentTab('workspace');
+      return;
+    }
     setCurrentTab('reports');
   };
 
@@ -96,6 +103,7 @@ export const App: React.FC = () => {
         const id = typeof s.datasetId === 'object' && s.datasetId ? (s.datasetId as any)._id : s.datasetId;
         return id !== datasetId;
       }));
+      if (activeSession && (typeof activeSession.datasetId === 'string' ? activeSession.datasetId : activeSession.datasetId?._id) === datasetId) setActiveSession(null);
       if (activeDataset?._id === datasetId) {
         setActiveDataset(null);
       }
@@ -151,8 +159,11 @@ export const App: React.FC = () => {
               />
             )}
 
+            {currentTab === 'lab' && <ModelLab datasets={datasets} active={activeDataset} upload={()=>setCurrentTab('upload')} />}
+
             {currentTab === 'upload' && (
               <DatasetUpload
+                datasets={datasets}
                 onDatasetUploaded={handleDatasetUploaded}
                 onProceedToWorkspace={handleProceedToWorkspace}
               />
@@ -163,7 +174,13 @@ export const App: React.FC = () => {
                 activeDataset={activeDataset}
                 datasets={datasets}
                 onSelectDataset={setActiveDataset}
-                initialQuestion=""
+                initialQuestion={initialQuestion}
+                resume={activeSession?.status === 'approval_required' &&
+                  (typeof activeSession.datasetId === 'string' ? activeSession.datasetId : activeSession.datasetId._id) === activeDataset?._id ? activeSession : undefined}
+                onUpdate={item => {
+                  setSessions(prev => [item, ...prev.filter(s => s._id !== item._id)]);
+                  setActiveSession(item);
+                }}
                 onViewReport={handleViewReport}
                 onDeleteSession={handleDeleteSession}
               />
@@ -171,7 +188,7 @@ export const App: React.FC = () => {
 
             {currentTab === 'reports' && (
               <ExecutiveReport
-                session={activeSession || (sessions.length > 0 ? sessions[0] : null)}
+                session={activeSession?.finalReport ? activeSession : sessions.find(s=>s.finalReport) || null}
                 onBack={() => setCurrentTab('dashboard')}
                 onDeleteSession={handleDeleteSession}
               />

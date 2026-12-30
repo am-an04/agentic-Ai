@@ -26,6 +26,8 @@ interface AnalysisWorkspaceProps {
   activeDataset: Dataset | null;
   datasets: Dataset[];
   onSelectDataset: (dataset: Dataset) => void;
+  resume?: AnalysisSession;
+  onUpdate: (item: AnalysisSession) => void;
   initialQuestion?: string;
   onViewReport: (session: AnalysisSession) => void;
   onDeleteSession?: (sessionId: string) => void;
@@ -35,14 +37,36 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
   activeDataset,
   datasets,
   onSelectDataset,
-  initialQuestion = '',
+  resume, onUpdate, initialQuestion = '',
   onViewReport,
   onDeleteSession
 }) => {
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(resume?.userQuestion || initialQuestion);
+  const [allowMl, setAllowMl] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [session, setSession] = useState<AnalysisSession | null>(null);
+  const [session, setSession] = useState<AnalysisSession | null>(resume || null);
   const [error, setError] = useState<string | null>(null);
+
+  const [notes, setNotes] = useState<Record<string,string>>({});
+  const [engine, setEngine] = useState("Checking analysis service…");
+  React.useEffect(() => {
+    fetch("/api/analysis/engine").then(async res => {
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      setEngine(data.configured ? `Configured · ${data.provider} / ${data.model}` : "Offline exploration · No LLM configured");
+    }).catch(() => setEngine("Analysis service unavailable"));
+  }, []);
+  const safeColumn = (c:string) => !/(^id$|_id$)/i.test(c);
+  const metric = activeDataset?.numericalColumns.find(safeColumn);
+  const category = activeDataset?.categoricalColumns.find(safeColumn);
+  const date = activeDataset?.dateColumns[0];
+  const examples = [
+    metric && category && `Average ${metric} by ${category}`,
+    metric && date && `Monthly trend of ${metric} over ${date}`,
+    category && `Count rows by ${category}`,
+    metric && `Distribution of ${metric}`,
+    activeDataset && `Missing values in ${metric || category || activeDataset.columns[0]}`
+  ].filter(Boolean) as string[];
 
   const handleStartAnalysis = async () => {
     if (!activeDataset) {
@@ -57,8 +81,9 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await api.startAnalysis(activeDataset._id, question.trim());
+      const res = await api.startAnalysis(activeDataset._id, question.trim(), allowMl, notes[activeDataset._id] || "");
       setSession(res.session);
+      onUpdate(res.session);
     } catch (err: any) {
       setError(err.response?.data?.error || err.message || "Failed to execute analysis.");
     } finally {
@@ -67,12 +92,19 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
   };
 
   const handleHumanApproval = async (approved: boolean) => {
-    if (!session) return;
+    if (!session || loading || session.status !== 'approval_required') return;
+    setError(null);
     setLoading(true);
     try {
       const res = await api.approveAction(session._id, approved);
       setSession(res.session);
+      onUpdate(res.session);
     } catch (err: any) {
+      const latest = err.response?.data?.session;
+      if (latest) {
+        setSession(latest);
+        onUpdate(latest);
+      }
       setError(err.response?.data?.error || err.message || "Failed to submit approval.");
     } finally {
       setLoading(false);
@@ -116,10 +148,10 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
 
         <div className="flex items-center space-x-3">
           <select
-            value={activeDataset?._id || ''}
+            disabled={loading} value={activeDataset?._id || ''}
             onChange={(e) => {
               const d = datasets.find(item => item._id === e.target.value);
-              if (d) onSelectDataset(d);
+              if (d) {setQuestion(""); onSelectDataset(d); setSession(null); setError(null);}
             }}
             className="bg-neutral-900 border border-neutral-700 text-neutral-200 text-xs rounded-lg px-3 py-2 font-mono focus:outline-none focus:border-white"
           >
@@ -131,6 +163,32 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
         </div>
       </div>
 
+      <section className="rounded-xl border border-neutral-800 p-5 space-y-3 bg-neutral-950 text-sm">
+        <div className="flex flex-wrap justify-between gap-2">
+          <span className="text-teal-300 font-semibold">Dataset context</span>
+          <span className="text-xs text-neutral-300 font-mono">{engine}</span>
+        </div>
+        {activeDataset && <>
+          <div className="flex flex-wrap gap-2">
+            {examples.map(q=><button key={q} disabled={loading} onClick={()=>setQuestion(q)}
+              className="text-left break-all px-3 py-2 rounded-lg border border-neutral-700 hover:border-teal-400">{q}</button>)}
+          </div>
+          <details>
+            <summary className="text-neutral-300 cursor-pointer">Columns and optional field definitions</summary>
+            <div className="my-3 flex gap-2 flex-wrap">
+              {activeDataset.columns.map(c=><button key={c} disabled={loading} onClick={()=>setQuestion(old=>(old+" "+c).trim())}
+                className="rounded bg-neutral-900 px-2 py-1 font-mono text-xs break-all">{c}</button>)}
+            </div>
+            <label>Notes for this upload · one definition per line
+              <textarea className="block w-full mt-2 p-3 bg-black border border-neutral-700 rounded-lg" rows={3}
+                placeholder="Example: TAT means turnaround time in hours" maxLength={6000}
+                value={notes[activeDataset._id] || ""} disabled={loading}
+                onChange={e=>setNotes({...notes,[activeDataset._id]:e.target.value})}/>
+            </label>
+            <p className="mt-2 text-xs text-neutral-400">Notes reset when you leave this workspace. Relevant context can be sent to the configured model and appear in reports.</p>
+          </details>
+        </>}
+      </section>
       {/* Analytical Question Input Box */}
       <div className="glass-panel p-6 rounded-xl border border-neutral-800 shadow-xl relative overflow-hidden">
         <div className="space-y-3">
@@ -142,6 +200,7 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
             <span className="text-[11px] font-mono text-neutral-500">Press Enter or click Run to analyze</span>
           </div>
 
+          <label className="block text-sm text-neutral-300"><input type="checkbox" disabled={loading} checked={allowMl} onChange={e=>setAllowMl(e.target.checked)}/> Allow model training after approval</label>
           <div className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
@@ -180,6 +239,15 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
         </div>
       )}
 
+      {session && <div className="rounded-xl border border-teal-900 bg-teal-950/30 p-5 space-y-2">
+        <p className="text-sm text-teal-300">{session.traceLogs.some(l=>l.step==="LLM Analytical Planner") ? "LLM plan" : "Offline schema plan"}
+          {session.finalReport && (session.finalReport.generation==="llm" ? " · LLM report" : " · Template report")}</p>
+        {session.finalReport?.key_findings?.[0] && <p className="break-words">{session.finalReport.key_findings[0]}</p>}
+        <details className="text-sm text-neutral-300">
+          <summary className="cursor-pointer">Retrieved context ({session.sources?.length || 0})</summary>
+          {session.sources?.map(source=><p key={source} className="mt-2 font-mono text-xs break-all">{source}</p>)}
+        </details>
+      </div>}
       {/* Decision Point Confirmation Banner */}
       {session && session.status === 'approval_required' && (
         <div className="glass-panel border border-neutral-600 bg-neutral-900/90 p-6 rounded-xl space-y-4">
@@ -367,7 +435,7 @@ export const AnalysisWorkspace: React.FC<AnalysisWorkspaceProps> = ({
               <div className="glass-panel p-6 rounded-xl border border-neutral-800 space-y-4">
                 <div className="flex items-center space-x-2 text-white font-bold text-sm">
                   <ShieldCheck className="w-4 h-4 text-white" />
-                  <span>Verified Findings & Evidence</span>
+                  <span>Findings & Evidence</span>
                 </div>
                 <div className="space-y-2">
                   {session.finalReport.key_findings.map((finding, idx) => (

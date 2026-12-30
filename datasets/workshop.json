@@ -1,0 +1,8 @@
+[
+  {"bench":"North","shift":"Day","turnaround_min":24,"jobs":8},
+  {"bench":"South","shift":"Day","turnaround_min":17,"jobs":5},
+  {"bench":"North","shift":"Night","turnaround_min":32,"jobs":6},
+  {"bench":"South","shift":"Night","turnaround_min":25,"jobs":7},
+  {"bench":"North","shift":"Day","turnaround_min":12,"jobs":4},
+  {"bench":"South","shift":"Day","turnaround_min":20,"jobs":9}
+]

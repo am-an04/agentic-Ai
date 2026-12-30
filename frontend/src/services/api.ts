@@ -14,6 +14,10 @@ export const api = {
     return res.data;
   },
 
+  async combineDatasets(ids: string[], mode: string, key: string): Promise<{dataset: Dataset; matches: number[]}> {
+    return (await axios.post(API_BASE + "/datasets/combine", {ids, mode, key})).data;
+  },
+
   async listDatasets(): Promise<Dataset[]> {
     const res = await axios.get(`${API_BASE}/datasets`);
     return res.data;
@@ -30,11 +34,11 @@ export const api = {
   },
 
   // Analysis Sessions
-  async startAnalysis(datasetId: string, userQuestion: string, enableMl: boolean = true): Promise<{ sessionId: string; status: string; session: AnalysisSession }> {
+  async startAnalysis(datasetId: string, userQuestion: string, enableMl: boolean = true, notes = ''): Promise<{ sessionId: string; status: string; session: AnalysisSession }> {
     const res = await axios.post(`${API_BASE}/analysis/start`, {
       datasetId,
       userQuestion,
-      enableMl
+      enableMl, notes
     });
     return res.data;
   },

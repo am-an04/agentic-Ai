@@ -1,3 +1,4 @@
+from app.tools.query import query_table
 from typing import Dict, Any, List, Optional
 from app.tools.eda_tools import correlation_analysis, group_by_analysis, trend_analysis, distribution_analysis
 
@@ -5,7 +6,9 @@ class EDAAgent:
     def execute_tool(self, tool_name: str, file_path: str, params: Dict[str, Any]) -> Dict[str, Any]:
         """Executes selected EDA tool with given parameters."""
         try:
-            if tool_name == "correlation_analysis":
+            if tool_name == "query_table":
+                result = query_table(file_path, params)
+            elif tool_name == "correlation_analysis":
                 result = correlation_analysis(file_path, params.get("columns"))
             elif tool_name == "group_by_analysis":
                 result = group_by_analysis(
@@ -29,7 +32,7 @@ class EDAAgent:
             return {
                 "tool_name": tool_name,
                 "output_data": result,
-                "summary": result.get("summary", "EDA tool completed successfully."),
+                "summary": result.get("summary", result.get("error", "EDA tool completed successfully.")),
                 "success": "error" not in result
             }
         except Exception as e:

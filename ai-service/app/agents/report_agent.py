@@ -96,6 +96,7 @@ class ReportGenerationAgent:
                     limitations.append(w)
 
         report = {
+            "generation": "llm" if llm_report else "template",
             "title": title,
             "executive_summary": exec_summary,
             "dataset_overview": {
@@ -138,7 +139,7 @@ class ReportGenerationAgent:
             tool = obs.get("tool_name", "unknown")
             summary = obs.get("summary", "")
             out_data = obs.get("output_data") or {}
-            out_str = json.dumps(out_data)[:400]
+            out_str = json.dumps(out_data, default=str)[:400]
             obs_catalog.append(f"[{obs_id}] Tool: '{tool}'\n  Summary: {summary}\n  Data: {out_str}")
 
         obs_text = "\n\n".join(obs_catalog)
@@ -162,13 +163,9 @@ class ReportGenerationAgent:
             "Synthesize the GroundedReportSynthesis object conforming strictly to the schema."
         )
 
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
-
         try:
-            llm_resp = self.llm_service.invoke(messages, response_schema=GroundedReportSynthesis)
+            from app.core.dataset_rag import generate_structured
+            llm_resp = generate_structured(self.llm_service, GroundedReportSynthesis, system_prompt, user_prompt)
             return llm_resp.parsed
         except Exception:
             # Graceful fallback to deterministic template
@@ -186,23 +183,26 @@ class ReportGenerationAgent:
         for idx, obs in enumerate(observations, start=1):
             summary = obs.get("summary", "")
             tool_name = obs.get("tool_name", "")
-            if summary:
+            if summary and obs.get("success"):
                 key_findings.append(f"{summary} [obs-{idx}: {tool_name}]")
 
+        successes = sum(bool(o.get("success")) for o in observations)
         exec_summary = (
-            f"Autonomous analytical investigation for question: '{user_question}'. "
-            f"Analyzed dataset '{profile.get('dataset_name')}' ({profile.get('row_count')} rows x {profile.get('col_count')} cols). "
-            f"Completed {len(observations)} empirical tool executions across EDA, statistical testing, and visualization. "
-            f"Validation audit status: {validation_result.get('summary', 'Audit complete')}."
+            f"Analyzed {profile.get('row_count')} rows across {profile.get('col_count')} columns. "
+            f"{successes} of {len(observations)} tools succeeded. "
+            "This run used a template to summarize the tool results."
         )
-
         recommendations = []
-        if any("q3" in str(f).lower() or "drop" in str(f).lower() for f in key_findings) or "sales" in user_question.lower():
-            recommendations.append("Investigate high discount rates on underperforming products to protect margin.")
-            recommendations.append("Prioritize sales enablement in regions exhibiting period-over-period decline.")
-        else:
-            recommendations.append("Monitor high-cardinality categorical segments for targeted promotional campaigns.")
-            recommendations.append("Standardize data collection to reduce missing values and outlier anomalies.")
+        if any(profile.get("missing_counts", {}).values()):
+            recommendations.append("Review missing values before interpreting group differences.")
+        if profile.get("duplicate_rows"):
+            recommendations.append("Check whether duplicate rows represent repeated events.")
+        if any(o.get("tool_name", "").startswith("train_") for o in observations):
+            recommendations.append("Compare against a baseline in Model lab and check for target leakage.")
+        if successes < len(observations):
+            recommendations.append("Inspect failed tools in the evidence panel before drawing conclusions.")
+        if not recommendations:
+            recommendations.append("Repeat this analysis on another sample to check whether the pattern holds.")
 
         limitations = [
             f"Analysis is constrained to the {profile.get('row_count')} records present in '{profile.get('dataset_name')}'.",

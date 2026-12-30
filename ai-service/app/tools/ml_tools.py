@@ -28,7 +28,7 @@ def build_preprocessor(df: pd.DataFrame, feature_cols: List[str]):
     
     cat_transformer = Pipeline(steps=[
         ('imputer', SimpleImputer(strategy='most_frequent')),
-        ('encoder', OneHotEncoder(handle_unknown='ignore', sparse_output=False))
+        ('encoder', OneHotEncoder(handle_unknown='ignore', sparse_output=True, max_categories=64))
     ])
     
     preprocessor = ColumnTransformer(
@@ -49,6 +49,8 @@ def train_regression_model(file_path: str, target_col: str, feature_cols: Option
     if not feature_cols:
         feature_cols = [c for c in df.columns if c != target_col and not c.lower().endswith('_id')]
         
+    if target_col in feature_cols:
+        return {'error': 'The target cannot be used as a predictor.'}
     valid_df = df.dropna(subset=[target_col])
     X = valid_df[feature_cols]
     y = valid_df[target_col]
@@ -114,6 +116,8 @@ def train_classification_model(file_path: str, target_col: str, feature_cols: Op
     if not feature_cols:
         feature_cols = [c for c in df.columns if c != target_col and not c.lower().endswith('_id')]
         
+    if target_col in feature_cols:
+        return {'error': 'The target cannot be used as a predictor.'}
     valid_df = df.dropna(subset=[target_col])
     X = valid_df[feature_cols]
     y = valid_df[target_col]

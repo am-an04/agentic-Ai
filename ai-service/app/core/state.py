@@ -3,6 +3,9 @@ from typing import TypedDict, List, Dict, Any, Optional
 class AgentState(TypedDict, total=False):
     dataset_path: str
     user_question: str
+    notes: str
+    retrieved_columns: List[str]
+    retrieved_notes: List[str]
     session_id: str
     profile: Optional[Dict[str, Any]]
     plan: Optional[Dict[str, Any]]

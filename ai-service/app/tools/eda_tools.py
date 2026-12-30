@@ -53,6 +53,8 @@ def group_by_analysis(file_path: str, group_col: str, target_col: str, agg_funcs
     if target_col not in df.columns:
         return {"error": f"Target column '{target_col}' not found in dataset."}
         
+    if not agg_funcs or not set(agg_funcs).issubset({"count","sum","mean","median","min","max","std","nunique"}):
+        raise ValueError("Unsupported aggregation.")
     grouped = df.groupby(group_col)[target_col].agg(agg_funcs).reset_index()
     
     # Sort by the first agg func (usually sum or mean) descending
@@ -91,6 +93,8 @@ def trend_analysis(file_path: str, date_col: str, value_col: str, freq: str = "Q
     valid_df = df.dropna(subset=[date_col]).sort_values(by=date_col)
     
     # Map frequency alias for Pandas 2.2+ / 3.0+ ('Q' -> 'QE', 'M' -> 'ME')
+    if freq not in {"Q","M","Y","D","W","ME","QE","YE"}:
+        raise ValueError("Choose a daily, weekly, monthly, quarterly or yearly trend.")
     offset_freq = freq
     if str(freq).upper() == "Q":
         offset_freq = "QE"

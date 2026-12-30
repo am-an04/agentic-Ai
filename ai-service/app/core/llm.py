@@ -54,7 +54,7 @@ class LLMResponse(BaseModel):
             "description": (
                 f"LLM [{self.provider}:{self.model}] executed in {self.latency_ms:.1f}ms. "
                 f"Tokens: {self.total_tokens} (prompt: {self.prompt_tokens}, completion: {self.completion_tokens}). "
-                f"Est Cost: ${self.estimated_cost_usd:.6f}"
+                + (f"Est Cost: ${self.estimated_cost_usd:.6f}" if self.provider != "gemini" else "")
                 + (f" (Self-repaired after {self.validation_retries} retries)" if self.validation_retries > 0 else "")
             ),
             "timestamp": time.time(),
@@ -64,7 +64,7 @@ class LLMResponse(BaseModel):
                 "prompt_tokens": self.prompt_tokens,
                 "completion_tokens": self.completion_tokens,
                 "total_tokens": self.total_tokens,
-                "estimated_cost_usd": self.estimated_cost_usd,
+                **({"estimated_cost_usd": self.estimated_cost_usd} if self.provider != "gemini" else {}),
                 "latency_ms": self.latency_ms,
                 "retries": self.validation_retries
             }
@@ -93,6 +93,41 @@ def calculate_cost(prompt_tokens: int, completion_tokens: int, model: str) -> fl
             return (prompt_tokens * in_price + completion_tokens * out_price) / 1_000_000.0
     # Default fallback rate: $1 per 1M tokens
     return (prompt_tokens * 1.0 + completion_tokens * 2.0) / 1_000_000.0
+
+
+def provider_diagnostic(error):
+    """Only display known categories. Never echo model inputs, keys, URLs or server bodies."""
+    response = getattr(error, "response", None)
+    code = (getattr(error, "status_code", None) or getattr(response, "status_code", None)
+            or getattr(error, "code", None))
+    text = (str(error) + " " + str(getattr(error, "body", ""))).lower()
+    status = str(code) if str(code) in {"400","401","403","404","408","413","429","500","502","503","504"} else ""
+    if not status and type(error).__name__ == "BadRequestError":
+        status = "400"
+    prefix = ("HTTP " + status + " · ") if status else ""
+    if any(s in text for s in ("api_key_invalid","api key not valid","invalid api key","api key expired","api_key_expired","key was reported as leaked","api key has been blocked","api_key_service_blocked","gemini_api_key is not set")) or status == "401":
+        reason = "Check the API key and its restrictions in AI Studio."
+    elif "location is not supported" in text or "unsupported region" in text:
+        reason = "Service unavailable in this location."
+    elif "billing" in text:
+        reason = "Check project billing and free-tier eligibility."
+    elif status == "429" or "quota" in text or "resource_exhausted" in text:
+        reason = "Check the project quota and request rate."
+    elif status == "403" or "permission_denied" in text:
+        reason = "Check project permissions and API restrictions."
+    elif status == "404" or ("model" in text and any(s in text for s in ("not found","not supported","not available","unknown model"))):
+        reason = "Check model availability for this project."
+    elif any(s in text for s in ("token limit","too many tokens","context length","input too long")):
+        reason = "Request exceeds the model context limit."
+    elif any(s in text for s in ("response_format","response_mime_type","responseformat","responsemimetype","system_instruction","invalid json payload")):
+        reason = "The API rejected a request field or response format."
+    elif status == "400":
+        reason = "Request rejected. Check model and project access. Exact cause unconfirmed."
+    elif isinstance(error, ValueError):
+        reason = "The response did not pass local validation or contained no usable plan."
+    else:
+        reason = "Check the provider connection and availability."
+    return prefix + type(error).__name__ + " · " + reason
 
 class LLMService:
     """
@@ -127,7 +162,7 @@ class LLMService:
             default_models = {
                 "openai": os.getenv("LLM_MODEL", "gpt-4o"),
                 "anthropic": os.getenv("LLM_MODEL", "claude-3-5-sonnet-20241022"),
-                "gemini": os.getenv("LLM_MODEL", "gemini-2.5-flash"),
+                "gemini": os.getenv("LLM_MODEL", "gemini-helium"),
                 "ollama": os.getenv("LLM_MODEL", "llama3"),
             }
             self.model = default_models.get(self.provider, "gemini-2.5-flash")
@@ -193,11 +228,14 @@ class LLMService:
         client = OpenAI(
             base_url=self.base_url,
             api_key="ollama",
+            max_retries=0,
             timeout=self.timeout
         )
         resp = client.chat.completions.create(
             model=self.model,
             messages=messages,
+            **({"response_format": {"type": "json_object"}} if any(
+                "CRITICAL REQUIREMENT: Output MUST" in m["content"] for m in messages) else {}),
             temperature=self.temperature,
         )
         text = resp.choices[0].message.content or ""
@@ -238,40 +276,34 @@ class LLMService:
         key = self.api_key or os.getenv("GEMINI_API_KEY")
         if not key:
             raise ValueError("GEMINI_API_KEY is not set.")
-        import google.generativeai as genai
-        genai.configure(api_key=key)
-        
-        # Prepare contents and system instruction
-        system_instruction = None
-        gemini_contents = []
-        for m in messages:
-            if m["role"] == "system":
-                system_instruction = m["content"]
-            else:
-                role = "user" if m["role"] == "user" else "model"
-                gemini_contents.append({"role": role, "parts": [m["content"]]})
-        
-        if not gemini_contents:
-            gemini_contents = [{"role": "user", "parts": ["Proceed."]}]
-
-        model_kwargs = {"model_name": self.model}
-        if system_instruction:
-            model_kwargs["system_instruction"] = system_instruction
-
-        g_model = genai.GenerativeModel(**model_kwargs)
-        generation_config = genai.types.GenerationConfig(
-            temperature=self.temperature,
-        )
-        
-        resp = g_model.generate_content(
-            gemini_contents,
-            generation_config=generation_config,
-            request_options={"timeout": self.timeout}
-        )
-        text = resp.text if hasattr(resp, "text") and resp.text else ""
-        p_toks = _estimate_tokens(" ".join(m["content"] for m in messages))
-        c_toks = _estimate_tokens(text)
-        return text, p_toks, c_toks
+        from google import genai
+        system = "\n".join(m["content"] for m in messages if m["role"] == "system")
+        body = [m for m in messages if m["role"] != "system"]
+        prompt = body[0]["content"] if len(body)==1 else json.dumps(body, ensure_ascii=False)
+        options = {"model": self.model, "input": prompt, "store": False, "timeout": self.timeout}
+        if system:
+            options["system_instruction"] = system
+        if any("CRITICAL REQUIREMENT: Output MUST" in m["content"] for m in messages):
+            options["response_format"] = {"type": "text", "mime_type": "application/json"}
+        with genai.Client(api_key=key.strip()) as client:
+            try:
+                result = client.interactions.create(**options)
+            except Exception as exc:
+                # Keep the same model and storage preference. The schema remains in the
+                # prompt and is validated by Pydantic even without JSON response mode.
+                detail = provider_diagnostic(exc)
+                if not (detail.startswith("HTTP 400") and "response_format" in options
+                        and ("request field" in detail or "Exact cause unconfirmed" in detail)):
+                    raise
+                options.pop("response_format")
+                if "system_instruction" in options:
+                    options["input"] = options.pop("system_instruction") + "\n\n" + prompt
+                result = client.interactions.create(**options)
+        if not result.output_text:
+            raise ValueError("Gemini did not return text. Check model access and quota.")
+        usage = result.usage
+        return (result.output_text, (usage.total_input_tokens or 0) if usage else 0,
+                (usage.total_output_tokens or 0) if usage else 0)
 
     def invoke(
         self,
@@ -414,14 +446,8 @@ class LLMService:
                     yield text
 
         elif self.provider == "gemini":
-            import google.generativeai as genai
-            genai.configure(api_key=self.api_key or os.getenv("GEMINI_API_KEY"))
-            gemini_contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [m["content"]]} for m in norm_messages if m["role"] != "system"]
-            g_model = genai.GenerativeModel(model_name=self.model)
-            response = g_model.generate_content(gemini_contents, stream=True)
-            for chunk in response:
-                if hasattr(chunk, "text") and chunk.text:
-                    yield chunk.text
+            # The dashboard consumes complete structured answers.
+            yield self._call_gemini(norm_messages)[0]
         else:
             raise ValueError(f"Streaming not supported for provider '{self.provider}'")
 

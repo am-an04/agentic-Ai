@@ -75,56 +75,37 @@ def sanitize_and_repair_plan(
         repaired_params: Dict[str, Any] = {}
         step_is_valid = True
 
-        # Validate column arguments in params
-        for p_key, p_val in params.items():
-            if p_key in ["group_col", "col1", "category_col", "color_col"]:
-                if isinstance(p_val, str):
-                    matched = _fuzzy_match_column(p_val, valid_cols)
-                    if matched:
-                        repaired_params[p_key] = matched
-                    elif cat_cols:
-                        repaired_params[p_key] = cat_cols[0]
-                    else:
-                        step_is_valid = False
-            elif p_key in ["target_col", "value_col", "y_col"]:
-                if isinstance(p_val, str):
-                    matched = _fuzzy_match_column(p_val, valid_cols)
-                    if matched:
-                        repaired_params[p_key] = matched
-                    elif num_cols:
-                        repaired_params[p_key] = num_cols[0]
-                    else:
-                        step_is_valid = False
-            elif p_key in ["date_col"]:
-                if isinstance(p_val, str):
-                    matched = _fuzzy_match_column(p_val, valid_cols)
-                    if matched:
-                        repaired_params[p_key] = matched
-                    elif date_cols:
-                        repaired_params[p_key] = date_cols[0]
-                    else:
-                        step_is_valid = False
-            elif p_key in ["x_col"]:
-                if isinstance(p_val, str):
-                    matched = _fuzzy_match_column(p_val, valid_cols)
-                    if matched:
-                        repaired_params[p_key] = matched
-                    elif tool_canonical == "line_chart" and date_cols:
-                        repaired_params[p_key] = date_cols[0]
-                    elif tool_canonical == "bar_chart" and cat_cols:
-                        repaired_params[p_key] = cat_cols[0]
-                    elif num_cols:
-                        repaired_params[p_key] = num_cols[0]
-                    else:
-                        step_is_valid = False
-            elif p_key in ["columns", "feature_cols"]:
-                if isinstance(p_val, list):
-                    filtered_cols = [c for c in p_val if c in valid_cols or _fuzzy_match_column(c, valid_cols)]
-                    repaired_params[p_key] = [
-                        _fuzzy_match_column(c, valid_cols) or c for c in filtered_cols
-                    ]
+        if tool_canonical == "analyst_code":
+            continue
+        schema = TOOL_CATALOG[tool_canonical]["parameters"]
+        if any(cfg.get("required") and key not in params for key,cfg in schema.items()):
+            continue
+        for key, val in params.items():
+            if key not in schema or val is None:
+                continue
+            if key.endswith("_col") or key in {"column","col1","col2","metric","group"}:
+                matches = [c for c in valid_cols if isinstance(val,str) and c.casefold()==val.casefold()]
+                if len(matches) != 1:
+                    step_is_valid = False
+                    break
+                repaired_params[key] = matches[0]
+            elif key in {"columns","feature_cols"}:
+                if not isinstance(val, list):
+                    step_is_valid = False
+                    break
+                repaired_params[key] = [c for c in val if c in valid_cols]
+                if val and not repaired_params[key]:
+                    step_is_valid = False
             else:
-                repaired_params[p_key] = p_val
+                repaired_params[key] = val
+        if tool_canonical == "query_table":
+            from app.tools.query import Query
+            try:
+                query = Query.model_validate(repaired_params)
+                if (query.operation != "rows" and not query.metric) or any(f.column not in valid_cols for f in query.filters):
+                    step_is_valid = False
+            except ValueError:
+                step_is_valid = False
 
         # Tool-specific minimum requirement checks
         if tool_canonical == "trend_analysis" and not date_cols:
@@ -216,6 +197,8 @@ class LLMPlanner:
         # Catalog summary for the prompt
         catalog_summary = {}
         for tool_name, meta in TOOL_CATALOG.items():
+            if tool_name == "analyst_code":
+                continue
             if meta["category"] == "ml" and not enable_ml:
                 continue
             catalog_summary[tool_name] = {
@@ -250,17 +233,15 @@ class LLMPlanner:
             "Create a goal-oriented AnalysisPlan adhering strictly to the schema."
         )
 
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ]
-
-        llm_resp = self.llm_service.invoke(messages, response_schema=AnalysisPlan)
+        from app.core.dataset_rag import generate_structured
+        llm_resp = generate_structured(self.llm_service, AnalysisPlan, system_prompt, user_prompt)
         plan_obj: AnalysisPlan = llm_resp.parsed
 
         # Sanitize and verify column references against profile
         final_plan = sanitize_and_repair_plan(plan_obj, profile, enable_ml=enable_ml)
 
+        if len(final_plan["plan_steps"]) <= 3:
+            raise ValueError("No usable analytical tools in the proposed plan")
         trace_log = llm_resp.to_trace_log("LLM Analytical Planner")
         trace_log["description"] = (
             f"LLM Planner formulated {len(final_plan['plan_steps'])}-step strategy using {llm_resp.provider}:{llm_resp.model}. "

@@ -1,0 +1,42 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - models:/root/.ollama
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "16384"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+  model-init:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command: ["pull", "${DATAPILOT_MODEL:-qwen2.5:3b}"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+  embedding-init:
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command: ["pull", "nomic-embed-text"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+  analyst:
+    environment:
+      EMBEDDING_MODEL: nomic-embed-text
+      LLM_PROVIDER: ollama
+      LLM_MODEL: ${DATAPILOT_MODEL:-qwen2.5:3b}
+      OLLAMA_BASE_URL: http://ollama:11434/v1
+      LLM_TIMEOUT: "180"
+    depends_on:
+      embedding-init:
+        condition: service_completed_successfully
+      model-init:
+        condition: service_completed_successfully
+volumes:
+  models:

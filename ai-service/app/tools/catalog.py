@@ -6,6 +6,17 @@ Contains real tools, descriptions, parameter schemas, and category tags.
 from typing import Dict, Any
 
 TOOL_CATALOG: Dict[str, Dict[str, Any]] = {
+    "query_table": {
+        "name": "query_table", "category": "eda",
+        "description": "Compute exact aggregate over all rows or filtered rows with optional grouping. Use for counts, filters, comparisons and rankings.",
+        "parameters": {
+            "operation": {"required": True, "type": "rows|count|mean|sum|median|min|max|missing|nunique"},
+            "metric": {"type": "column name, mandatory except for rows"},
+            "group": {"type": "optional grouping column"},
+            "filters": {"type": "optional list of {column, op, value}, combined with AND. op: eq, ne, lt, le, gt, ge, contains"},
+            "limit": {"type": "int 1 to 50"}, "ascending": {"type": "bool, default false"}
+        }, "requires_approval": False
+    },
     "profile_dataset": {
         "name": "profile_dataset",
         "category": "profiling",

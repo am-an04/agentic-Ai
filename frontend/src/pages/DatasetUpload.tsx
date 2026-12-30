@@ -4,12 +4,13 @@ import { Dataset } from '../types';
 import { api } from '../services/api';
 
 interface DatasetUploadProps {
+  datasets: Dataset[];
   onDatasetUploaded: (dataset: Dataset) => void;
   onProceedToWorkspace: (dataset: Dataset) => void;
 }
 
 export const DatasetUpload: React.FC<DatasetUploadProps> = ({
-  onDatasetUploaded,
+  datasets, onDatasetUploaded,
   onProceedToWorkspace
 }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -17,24 +18,66 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
   const [selectedDataset, setSelectedDataset] = useState<Dataset | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFileUpload = async (file: File) => {
-    if (!file.name.match(/\.(csv|xlsx|xls)$/i)) {
-      setError("Only CSV and XLSX files are supported.");
+  const [ids, setIds] = useState<string[]>([]);
+  const [mode, setMode] = useState('stack');
+  const [key, setKey] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState('');
+  const tables = ids.map(id => datasets.find(d => d._id === id)).filter((d): d is Dataset => !!d);
+  const shared = (tables[0]?.columns || []).filter(c => tables.every(t => t.columns.includes(c)));
+  const compatible = tables.every(t => t.columns.length === shared.length);
+  const resetResult = () => {
+    setNotice('');
+    setError(null);
+    setSelectedDataset(null);
+    setKey('');
+  };
+
+  const upload = async (list: FileList) => {
+    const files = Array.from(list);
+    if (uploading || !files.length) return;
+    if (files.length > 8 || files.some(f => !/\.(csv|xlsx|tsv|json|jsonl)$/i.test(f.name) || f.size > 50*1024**2)) {
+      setError('Choose up to 8 supported files, each no larger than 50 MB.');
       return;
     }
-
+    resetResult();
     setUploading(true);
+    const saved: Dataset[] = [];
+    const failures: string[] = [];
+    for (const file of files) {
+      setBusy('Profiling ' + (saved.length + failures.length + 1) + ' of ' + files.length + ' · ' + file.name);
+      try {
+        const {dataset} = await api.uploadDataset(file);
+        saved.push(dataset);
+        onDatasetUploaded(dataset);
+      } catch (err: any) {
+        failures.push(file.name + ' — ' + (err.response?.data?.error || err.message));
+      }
+    }
+    setIds(saved.map(d => d._id));
+    if (saved.length === 1) setSelectedDataset(saved[0]);
+    if (failures.length) setError(failures.join(' · '));
+    setUploading(false);
+  };
+
+  async function combine() {
+    setBusy('Combining tables…');
+    setUploading(true);
+    setNotice('');
     setError(null);
+    setSelectedDataset(null);
     try {
-      const res = await api.uploadDataset(file);
-      setSelectedDataset(res.dataset);
-      onDatasetUploaded(res.dataset);
+      const {dataset, matches} = await api.combineDatasets(ids, mode, key);
+      setSelectedDataset(dataset);
+      onDatasetUploaded(dataset);
+      setNotice(mode === 'stack' ? 'Rows stacked. Group by source_file to compare files.' :
+        matches.map((n, i) => tables[i+1].originalName + ' matched ' + n + ' of ' + dataset.rowCount + ' rows').join(' · '));
     } catch (err: any) {
-      setError(err.response?.data?.error || err.message || "Failed to upload dataset.");
+      setError(err.response?.data?.error || err.message);
     } finally {
       setUploading(false);
     }
-  };
+  }
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -48,9 +91,7 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileUpload(e.dataTransfer.files[0]);
-    }
+    upload(e.dataTransfer.files);
   };
 
   return (
@@ -58,7 +99,7 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Dataset Ingestion & Profiling</h1>
         <p className="text-neutral-400 text-sm mt-1">
-          Upload CSV or Excel data files to profile columnar structure, data types, missingness, and quality metrics.
+          Profile a single table or select several files together to combine them for analysis.
         </p>
       </div>
 
@@ -77,18 +118,18 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
           <UploadCloud className="w-8 h-8" />
         </div>
         <h3 className="text-lg font-bold text-white mb-1">
-          {uploading ? "Analyzing & Profiling Dataset..." : "Drag and drop your dataset file here"}
+          {uploading ? busy : "Drop one or more datasets here"}
         </h3>
         <p className="text-xs text-neutral-400 max-w-sm mx-auto mb-6">
-          Supports .CSV and .XLSX datasets up to 50MB with automated columnar schema detection.
+          CSV, TSV, XLSX, JSON or JSONL · Up to 8 files · 50 MB each · One flat table per file
         </p>
 
         <label className="inline-flex items-center space-x-2 px-5 py-2.5 rounded-lg bg-white text-black font-bold text-sm cursor-pointer hover:bg-neutral-200 transition-colors">
-          <span>Browse File</span>
+          <span>Browse Files</span>
           <input
             type="file"
-            accept=".csv, .xlsx, .xls"
-            onChange={(e) => e.target.files && handleFileUpload(e.target.files[0])}
+            accept=".csv,.xlsx,.json,.jsonl,.tsv"
+            multiple onChange={e => { if (e.target.files) upload(e.target.files); e.target.value = ""; }}
             className="hidden"
             disabled={uploading}
           />
@@ -96,6 +137,49 @@ export const DatasetUpload: React.FC<DatasetUploadProps> = ({
       </div>
 
 
+
+      {datasets.length > 1 && (
+        <fieldset disabled={uploading} className="glass-panel rounded-xl p-6 space-y-4 text-sm text-neutral-300">
+          <h2 className="text-lg font-bold text-white">Combine datasets · {ids.length} selected</h2>
+          <p>Choose 2–8 saved tables. The originals stay available. A new upload starts a fresh selection.</p>
+          <div className="max-h-48 overflow-auto divide-y divide-neutral-800">
+            {datasets.map(d => <label key={d._id} className="flex items-center gap-3 py-2 cursor-pointer">
+              <input type="checkbox" checked={ids.includes(d._id)} disabled={ids.length >= 8 && !ids.includes(d._id)}
+                onChange={e => {resetResult(); setIds(e.target.checked ? [...ids,d._id] : ids.filter(x => x !== d._id));}} />
+              <span className="break-all">{d.originalName}</span>
+              <span className="ml-auto whitespace-nowrap text-xs">{d.rowCount} rows · {d.colCount} columns</span>
+            </label>)}
+          </div>
+          {tables.length >= 2 && <>
+            <div className="flex flex-wrap gap-3">
+              <select aria-label="Combination method" className="bg-black border border-neutral-700 rounded-lg p-3" value={mode}
+                onChange={e => { resetResult(); setMode(e.target.value); }}>
+                <option value="stack">Stack rows</option><option value="join">Join by column</option>
+              </select>
+              {mode === 'join' && <>
+                <select aria-label="First table" className="bg-black border border-neutral-700 rounded-lg p-3 max-w-full" value={ids[0]}
+                  onChange={e => {resetResult(); setIds([e.target.value,...ids.filter(id => id !== e.target.value)]);}}>
+                  {tables.map(t => <option key={t._id} value={t._id}>Keep all rows from {t.originalName}</option>)}
+                </select>
+                <select aria-label="Join column" className="bg-black border border-neutral-700 rounded-lg p-3" value={key}
+                  onChange={e => {resetResult(); setKey(e.target.value);}}>
+                  <option value="">Choose shared column</option>
+                  {shared.map(c => <option key={c}>{c}</option>)}
+                </select>
+              </>}
+            </div>
+            <p className="text-teal-300">{mode === 'stack' ? compatible ?
+              'Expected rows · ' + tables.reduce((n,t) => n+t.rowCount,0) + ' · Adds source_file to identify each original table.' :
+              'Column names differ. Try Join by column for related tables.' :
+              shared.length ? 'Keeps ' + tables[0].rowCount + ' rows. Other tables need unique keys. Unmatched values stay blank. Duplicate columns get a table suffix.' :
+              'No shared column. Rename a common key in your files before uploading.'}</p>
+            <ol>{tables.map((t,i) => <li key={t._id} className="break-all">Table {i+1} · {t.originalName}</li>)}</ol>
+            <button disabled={mode === 'stack' ? !compatible : !shared.includes(key)} onClick={combine}
+              className="rounded-lg bg-white text-black font-bold px-5 py-3 disabled:opacity-40">Create combined dataset</button>
+          </>}
+          {notice && <p role="status" className="text-teal-300">{notice}</p>}
+        </fieldset>
+      )}
 
       {error && (
         <div className="p-4 rounded-lg bg-neutral-900 border border-neutral-700 text-neutral-200 text-sm flex items-center space-x-2">

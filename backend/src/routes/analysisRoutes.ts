@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { 
-  startAnalysis, 
+  engine, compareModels, startAnalysis, 
   approveAction, 
   getSessionById, 
   listSessions,
@@ -9,7 +9,9 @@ import {
 } from '../controllers/analysisController';
 
 const router = Router();
+router.get('/engine', engine);
 
+router.post('/benchmark', compareModels);
 router.post('/start', startAnalysis);
 router.post('/approve', approveAction);
 router.get('/sessions', listSessions);

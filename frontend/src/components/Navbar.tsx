@@ -9,9 +9,10 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab }) => {
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Compass },
-    { id: 'upload', label: 'Dataset Upload', icon: Database },
-    { id: 'workspace', label: 'Analysis Workspace', icon: Terminal },
-    { id: 'reports', label: 'Executive Reports', icon: FileText }
+    { id: 'upload', label: 'Upload', icon: Database },
+    { id: 'workspace', label: 'Workspace', icon: Terminal },
+    { id: 'lab', label: 'Model lab', icon: BarChart3 },
+    { id: 'reports', label: 'Reports', icon: FileText }
   ];
 
   return (
@@ -20,7 +21,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab }) => 
         {/* Brand */}
         <div 
           onClick={() => setCurrentTab('dashboard')}
-          className="flex items-center space-x-3 cursor-pointer group"
+          className="flex items-center space-x-2 cursor-pointer group"
         >
           <div className="w-9 h-9 rounded-lg bg-white text-black flex items-center justify-center font-black transition-transform duration-200 group-hover:scale-105">
             <BarChart3 className="w-5 h-5 text-black" />
@@ -30,11 +31,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab }) => 
               <span className="font-bold text-lg tracking-tight text-white">
                 DataPilot
               </span>
-              <span className="text-[10px] uppercase font-mono tracking-widest px-2 py-0.5 rounded bg-neutral-900 text-neutral-300 border border-neutral-700">
+              <span className="hidden sm:block text-[10px] uppercase font-mono tracking-widest px-2 py-0.5 rounded bg-neutral-900 text-neutral-300 border border-neutral-700">
                 Analytics
               </span>
             </div>
-            <p className="text-xs text-neutral-400">Data Intelligence Platform</p>
+            <p className="hidden sm:block text-xs text-neutral-400">Data Intelligence Platform</p>
           </div>
         </div>
 
@@ -45,26 +46,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab }) => 
             const isActive = currentTab === item.id;
             return (
               <button
-                key={item.id}
+                key={item.id} aria-label={item.label}
                 onClick={() => setCurrentTab(item.id)}
-                className={`flex items-center space-x-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-150 ${
+                className={`flex items-center space-x-2 px-2 sm:px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-150 ${
                   isActive
                     ? 'bg-white text-black font-semibold shadow-sm'
                     : 'text-neutral-400 hover:text-white hover:bg-neutral-900 border border-transparent'
                 }`}
               >
                 <Icon className={`w-4 h-4 ${isActive ? 'text-black' : 'text-neutral-400'}`} />
-                <span className="hidden md:inline">{item.label}</span>
+                <span className="hidden lg:inline">{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* System Status */}
-        <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-neutral-900 border border-neutral-800 text-xs">
-          <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
-          <span className="text-neutral-300 font-mono text-[11px]">System Ready</span>
-        </div>
       </div>
     </header>
   );
