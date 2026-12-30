@@ -12,6 +12,8 @@ if not exist "ai-service\.venv\.gemini-ready" (
 )
 if not exist "backend\node_modules\.bin\tsc.cmd" call npm --prefix backend ci
 if errorlevel 1 goto failed
+if not exist "backend\node_modules\express-rate-limit\package.json" call npm --prefix backend ci
+if errorlevel 1 goto failed
 call npm --prefix backend run build || goto failed
 if not exist "frontend\node_modules\vite\bin\vite.js" call npm --prefix frontend ci
 if errorlevel 1 goto failed

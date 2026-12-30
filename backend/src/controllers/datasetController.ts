@@ -1,3 +1,5 @@
+import { uploadsDir } from '../config/uploads';
+import { scope } from '../auth';
 import { randomUUID } from "node:crypto";
 import { rm, writeFile } from 'node:fs/promises';
 import { Request, Response } from 'express';
@@ -16,7 +18,7 @@ export const uploadDataset = async (req: Request, res: Response) => {
 
     return saveTable(req.file, res);
   } catch (err: any) {
-    return res.status(500).json({error: err.message});
+    return res.status(500).json({error: "Request failed. Check the selected record."});
   }
 };
 
@@ -40,6 +42,7 @@ async function saveTable(file: TableFile, res: Response, matches: number[] = [])
     }
 
     const dataset = new Dataset({
+      ...scope(res),
       filename: file.filename,
       originalName: file.originalname,
       filePath: filePath,
@@ -67,45 +70,45 @@ async function saveTable(file: TableFile, res: Response, matches: number[] = [])
       dataset, matches
     });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
 export const listDatasets = async (req: Request, res: Response) => {
   try {
-    const datasets = await Dataset.find().sort({ createdAt: -1 });
+    const datasets = await Dataset.find(scope(res)).sort({ createdAt: -1 });
     return res.json(datasets);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
 export const getDatasetById = async (req: Request, res: Response) => {
   try {
-    const dataset = await Dataset.findById(req.params.id);
+    const dataset = await Dataset.findOne({...scope(res), _id: req.params.id});
     if (!dataset) {
       return res.status(404).json({ error: 'Dataset not found.' });
     }
     return res.json(dataset);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
 export const deleteDataset = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const dataset = await Dataset.findByIdAndDelete(id);
+    const dataset = await Dataset.findOneAndDelete({...scope(res), _id:id});
     if (!dataset) {
       return res.status(404).json({ error: 'Dataset not found.' });
     }
     await rm(dataset.filePath, { force: true });
-    const pending = await AnalysisSession.find({ datasetId: id, status: 'approval_required' }).select('_id');
+    const pending = await AnalysisSession.find({ ...scope(res), datasetId: id, status: 'approval_required' }).select('_id');
     await Promise.allSettled(pending.map(s => axios.delete(`${AI_SERVICE_URL}/api/session/${s._id}`)));
-    await AnalysisSession.deleteMany({ datasetId: id });
+    await AnalysisSession.deleteMany({ ...scope(res), datasetId: id });
     return res.json({ message: 'Dataset and associated analysis deleted successfully.', id });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
@@ -118,14 +121,14 @@ export const combineDatasets = async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Choose 2–8 distinct tables and a combination method.' });
   }
   try {
-    const tables = await Promise.all(ids.map(id => Dataset.findById(id).orFail()));
+    const tables = await Promise.all(ids.map(id => Dataset.findOne({...scope(res), _id: id}).orFail()));
     const names = tables.map(t => t.originalName);
     const { data, headers } = await axios.post(AI_SERVICE_URL + '/api/combine', {
       paths: tables.map(t => t.filePath), names, mode, key: mode === 'join' ? key : null
     }, { responseType: 'arraybuffer', maxContentLength: 50 * 1024 ** 2, timeout: 120000 });
     const matches = headers['x-matches'] ? String(headers['x-matches']).split(',').map(Number) : [];
     const filename = randomUUID() + '.csv';
-    const target = path.resolve(__dirname, '../../uploads', filename);
+    const target = path.resolve(uploadsDir, filename);
     const originalname = (mode === 'stack' ? 'Stack' : 'Join on ' + key) + ' — ' + names.join(' + ').slice(0, 120) + '.csv';
     try {
       await writeFile(target, data, {flag:'wx'});

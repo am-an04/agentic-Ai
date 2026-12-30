@@ -2,6 +2,10 @@
 
 Upload a table, define unfamiliar fields and ask a question. DataPilot retrieves relevant context, plans tool calls, runs computations on your data and links findings to evidence. The workspace also supports predictive benchmarking, model approval and report export.
 
+## Hosted demo
+
+See [Deploy on Render](DEPLOY.md) for invitation-based accounts, isolated workspaces, MongoDB Atlas, persistent uploads and Gemini configuration. Hosting uses paid resources.
+
 ## Windows quick start with Gemini
 
 1. Use Python 3.12 with the Windows py launcher, Node.js 22 or 24 with npm, and MongoDB running locally on port 27017. An internet connection is required. Extract the ZIP to a fresh writable folder.
@@ -119,7 +123,7 @@ Run `python -m pytest -q` inside ai-service with the project environment active 
 
 - Use trusted CSV, TSV, XLSX (first sheet), JSON (array of flat objects) or JSONL (one flat object per line) files up to 50 MB, 250 columns and five million cells. Parsing happens before the cell-count check. Prefer small tables because large charts and reports may exceed MongoDB document limits.
 - Model lab supports 15 to 20,000 distinct labeled rows and up to 60 columns. Classification requires 2–20 classes and at least five rows per class.
-- Keep the app local. There is no account isolation. Analysis runs synchronously, pending approvals live in one worker's memory, and restarting it requires rerunning pending work. Completed reports remain available. Deleting a dataset removes its upload and associated database sessions. Optional retrieval indexes have separate retention.
+- Local launch is single-user by default. Keep it on loopback. Hosted launch requires authentication and scopes records to the signed-in account. Use a separate database for hosted data.
 - The custom Python execution endpoint is disabled. The experimental code runner is retained for isolated tests and is excluded from normal workflow execution.
 
 ## Analyze multiple files together

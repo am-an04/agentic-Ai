@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: datapilot
+    runtime: python
+    plan: standard
+    numInstances: 1
+    autoDeployTrigger: "off"
+    healthCheckPath: /health
+    buildCommand: >-
+      python -m pip install -r ai-service/requirements.txt &&
+      npm --prefix backend ci --include=dev &&
+      npm --prefix backend run build &&
+      npm --prefix frontend ci --include=dev &&
+      npm --prefix frontend run build
+    startCommand: python scripts/hosted.py
+    disk:
+      name: uploads
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SIGNUP_CODE
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: MONGODB_URI
+        sync: false

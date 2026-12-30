@@ -1,3 +1,4 @@
+import { scope } from '../auth';
 import { Request, Response } from 'express';
 import axios from 'axios';
 import Dataset from '../models/Dataset';
@@ -9,16 +10,17 @@ export const startAnalysis = async (req: Request, res: Response) => {
   try {
     const { datasetId, userQuestion, enableMl, notes = "" } = req.body;
 
-    if (typeof notes !== "string" || notes.length > 6000 || !datasetId || typeof userQuestion !== 'string' || !userQuestion.trim() || userQuestion.length > 2000) {
+    if (typeof notes !== "string" || notes.length > 6000 || typeof datasetId !== 'string' || !/^[a-f0-9]{24}$/i.test(datasetId) || typeof userQuestion !== 'string' || !userQuestion.trim() || userQuestion.length > 2000) {
       return res.status(400).json({ error: "'datasetId' and 'userQuestion' are required." });
     }
 
-    const dataset = await Dataset.findById(datasetId);
+    const dataset = await Dataset.findOne({...scope(res), _id: datasetId});
     if (!dataset) {
       return res.status(404).json({ error: "Dataset not found." });
     }
 
     const session = new AnalysisSession({
+      ...scope(res),
       datasetId: dataset._id,
       userQuestion,
       status: 'running'
@@ -64,7 +66,7 @@ export const startAnalysis = async (req: Request, res: Response) => {
       return res.status(500).json({ error: `AI microservice error: ${aiErr.message}`, session });
     }
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
@@ -80,7 +82,7 @@ export const approveAction = async (req: Request, res: Response) => {
   }
   deciding.add(sessionId);
   try {
-    const session = await AnalysisSession.findById(sessionId);
+    const session = await AnalysisSession.findOne({...scope(res), _id: sessionId});
     if (!session) return res.status(404).json({error: 'Session deleted. Start a new analysis.'});
     if (session.status === 'completed' && session.isApproved === approved) {
       return res.json({sessionId, status: session.status, session});
@@ -88,7 +90,7 @@ export const approveAction = async (req: Request, res: Response) => {
     if (session.status !== 'approval_required') {
       return res.status(409).json({error: 'No pending decision. Refresh the dashboard.', session});
     }
-    const dataset = await Dataset.findById(session.datasetId);
+    const dataset = await Dataset.findOne({...scope(res), _id: session.datasetId});
     if (!dataset) return res.status(404).json({error: 'Dataset no longer exists.'});
     // Only the server can supply the saved plan and file path.
     const {data} = await axios.post(`${AI_SERVICE_URL}/api/approve`, {
@@ -100,7 +102,7 @@ export const approveAction = async (req: Request, res: Response) => {
     if (!data.completed) throw new Error('Analysis did not finish');
     if (data.final_report?.dataset_overview) data.final_report.dataset_overview.dataset_name = dataset.originalName;
     const updated = await AnalysisSession.findOneAndUpdate(
-      {_id:sessionId, status:'approval_required'},
+      {...scope(res), _id:sessionId, status:'approval_required'},
       {$set: {status:'completed', plan:data.plan, isApproved:approved, observations:data.observations,
               charts:data.charts, validationResult:data.validation_result, finalReport:data.final_report,
               traceLogs:data.trace_logs, sources:data.sources, updatedAt:new Date()},
@@ -121,29 +123,29 @@ export const approveAction = async (req: Request, res: Response) => {
 
 export const getSessionById = async (req: Request, res: Response) => {
   try {
-    const session = await AnalysisSession.findById(req.params.id).populate('datasetId');
+    const session = await AnalysisSession.findOne({...scope(res), _id: req.params.id}).populate({path:'datasetId',match:scope(res)});
     if (!session) {
       return res.status(404).json({ error: "Session not found." });
     }
     return res.json(session);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
 export const listSessions = async (req: Request, res: Response) => {
   try {
-    const sessions = await AnalysisSession.find().sort({ createdAt: -1 }).populate('datasetId');
+    const sessions = await AnalysisSession.find(scope(res)).sort({ createdAt: -1 }).populate({path:'datasetId',match:scope(res)});
     return res.json(sessions);
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
 export const deleteSession = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const session = await AnalysisSession.findByIdAndDelete(id);
+    const session = await AnalysisSession.findOneAndDelete({...scope(res), _id:id});
     if (!session) {
       return res.status(404).json({ error: "Session not found." });
     }
@@ -153,31 +155,29 @@ export const deleteSession = async (req: Request, res: Response) => {
     } catch (_) {}
     return res.json({ message: "Analysis session deleted successfully.", id });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
 export const deleteAllSessions = async (_req: Request, res: Response) => {
   try {
-    const result = await AnalysisSession.deleteMany({});
-    // Clean up microservice states
-    try {
-      await axios.delete(`${AI_SERVICE_URL}/api/sessions`).catch(() => {});
-    } catch (_) {}
+    const pending = await AnalysisSession.find({...scope(res),status:'approval_required'}).select('_id');
+    const result = await AnalysisSession.deleteMany(scope(res));
+    await Promise.allSettled(pending.map(s => axios.delete(AI_SERVICE_URL + '/api/session/' + s._id)));
     return res.json({ message: "All analyzed sessions deleted successfully.", deletedCount: result.deletedCount });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: "Request failed. Check the selected record." });
   }
 };
 
 
 export const compareModels = async (req: Request, res: Response) => {
   const { datasetId, target, task, exclude = [] } = req.body;
-  if (!/^[a-f0-9]{24}$/i.test(datasetId) || !Array.isArray(exclude)) {
+  if (typeof datasetId !== 'string' || !/^[a-f0-9]{24}$/i.test(datasetId) || !Array.isArray(exclude)) {
     return res.status(400).json({ error: 'Invalid dataset or exclusions.' });
   }
   try {
-    const dataset = await Dataset.findById(datasetId);
+    const dataset = await Dataset.findOne({...scope(res), _id: datasetId});
     if (!dataset) return res.status(404).json({ error: 'Dataset not found.' });
     const response = await axios.post(`${AI_SERVICE_URL}/api/benchmark`, {
       dataset_path: dataset.filePath, target, task, exclude

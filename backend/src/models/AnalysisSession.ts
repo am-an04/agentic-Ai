@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IAnalysisSession extends Document {
+  owner?: mongoose.Types.ObjectId | null;
   datasetId: mongoose.Types.ObjectId;
   userQuestion: string;
   status: 'pending' | 'running' | 'approval_required' | 'completed' | 'failed';
@@ -19,6 +20,7 @@ export interface IAnalysisSession extends Document {
 }
 
 const AnalysisSessionSchema: Schema = new Schema({
+  owner: {type:Schema.Types.ObjectId, ref:'Account', index:true, default:null},
   datasetId: { type: Schema.Types.ObjectId, ref: 'Dataset', required: true },
   userQuestion: { type: String, required: true },
   status: { 

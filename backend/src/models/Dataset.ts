@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IDataset extends Document {
+  owner?: mongoose.Types.ObjectId | null;
   filename: string;
   originalName: string;
   filePath: string;
@@ -18,6 +19,7 @@ export interface IDataset extends Document {
 }
 
 const DatasetSchema: Schema = new Schema({
+  owner: {type:Schema.Types.ObjectId, ref:'Account', index:true, default:null},
   filename: { type: String, required: true },
   originalName: { type: String, required: true },
   filePath: { type: String, required: true },
@@ -34,4 +36,9 @@ const DatasetSchema: Schema = new Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+DatasetSchema.set('toJSON', {transform: (_doc, obj: any) => {
+  delete obj.filePath;
+  delete obj.owner;
+  return obj;
+}});
 export default mongoose.model<IDataset>('Dataset', DatasetSchema);
