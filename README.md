@@ -1,8 +1,12 @@
-# DataPilot · Agentic analysis for tabular data
+# DataPilot
+
+[Open the workspace](https://datapilot-qh2c.onrender.com/) · [Architecture](#architecture) · [Verification](#verification)
 
 Upload a table, define unfamiliar fields and ask a question. DataPilot retrieves relevant context, plans tool calls, runs computations on your data and links findings to evidence. The workspace also supports predictive benchmarking, model approval and report export.
 
-## Hosted demo
+## Try the hosted demo
+
+Sign-in is required. Use a public or synthetic table with columns such as `hour` and `cost`. Ask which hour has the highest average cost, then compare the answer with the supporting calculations. For prediction tasks, open Model Lab and choose a target column. The free service may take a moment to start.
 
 See [Deploy on Render](DEPLOY.md) for invitation-based accounts, isolated workspaces, MongoDB Atlas, persistent uploads and Gemini configuration. The demo uses Render Free and a manually configured Atlas Free database.
 
